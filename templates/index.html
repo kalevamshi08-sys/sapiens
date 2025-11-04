@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Universal Map Search - Find Any Place</title>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        }
+        #map {
+            height: 100vh;
+            width: 100%;
+        }
+        .search-panel {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            z-index: 1000;
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+            width: 340px;
+            max-height: 90vh;
+            overflow-y: auto;
+        }
+        input, select {
+            width: 100%;
+            padding: 10px;
+            margin: 5px 0;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            box-sizing: border-box;
+            font-size: 14px;
+        }
+        input:focus, select:focus {
+            outline: none;
+            border-color: #4285f4;
+            box-shadow: 0 0 0 2px rgba(66, 133, 244, 0.1);
+        }
+        button {
+            width: 100%;
+            padding: 11px;
+            margin: 5px 0;
+            background: #4285f4;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 500;
+        }
+        button:hover {
+            background: #357ae8;
+        }
+        button:active {
+            transform: scale(0.98);
+        }
+        button.location-btn {
+            background: #ea4335;
+        }
+        button.location-btn:hover {
+            background: #d33426;
+        }
+        button.secondary {
+            background: #34a853;
+        }
+        button.secondary:hover {
+            background: #2d8e47;
+        }
+        .info {
+            margin-top: 10px;
+            padding: 10px;
+            background: #e8f0fe;
+            border-left: 3px solid #4285f4;
+            border-radius: 4px;
+            font-size: 12px;
+            display: none;
+        }
+        .result-item {
+            padding: 10px;
+            margin: 5px 0;
+            background: #f8f9fa;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 12px;
+            transition: all 0.2s;
+            border-left: 3px solid transparent;
+        }
+        .result-item:hover {
+            background: #e9ecef;
+            border-left-color: #4285f4;
+            transform: translateX(2px);
+        }
+        h3 {
+            margin: 0 0 15px 0;
+            color: #202124;
+            font-size: 18px;
+        }
+        .tab-container {
+            display: flex;
+            margin-bottom: 15px;
+            gap: 5px;
+        }
+        .tab {
+            flex: 1;
+            padding: 10px;
+            text-align: center;
+            cursor: pointer;
+            background: #f1f3f4;
+            border: none;
+            font-size: 13px;
+            border-radius: 4px;
+            font-weight: 500;
+            transition: all 0.2s;
+        }
+        .tab:hover {
+            background: #e8eaed;
+        }
+        .tab.active {
+            background: #4285f4;
+            color: white;
+        }
+        .tab-content {
+            display: none;
+        }
+        .tab-content.active {
+            display: block;
+        }
+        .loading {
+            text-align: center;
+            padding: 15px;
+            color: #5f6368;
+        }
+        .loading::after {
+            content: '...';
+            animation: dots 1.5s steps(4, end) infinite;
+        }
+        @keyframes dots {
+            0%, 20% { content: '.'; }
+            40% { content: '..'; }
+            60%, 100% { content: '...'; }
+        }
+        .tip {
+            font-size: 11px;
+            color: #5f6368;
+            margin-top: 8px;
+            padding: 8px;
+            background: #f8f9fa;
+            border-radius: 4px;
+        }
+        .result-header {
+            font-size: 11px;
+            color: #4285f4;
+            font-weight: 600;
+            margin: 10px 0 5px 0;
+        }
+        .result-name {
+            font-weight: 600;
+            color: #202124;
+            font-size: 13px;
+            margin-bottom: 3px;
+        }
+        .result-type {
+            color: #4285f4;
+            font-size: 10px;
+            font-weight: 600;
+            margin-bottom: 3px;
+        }
+        .result-address {
+            font-size: 11px;
+            color: #5f6368;
+            line-height: 1.4;
+        }
+    </style>
+</head>
+<body>
+    <div class="search-panel">
+        <h3>🌍 Universal Map Search</h3>
+
+        <button onclick="getCurrentLocation()" class="location-btn">
+            📍 Use My Current Location
+        </button>
+
+        <div class="tab-container">
+            <button class="tab active" onclick="switchTab(event, 'search')">Search</button>
+            <button class="tab" onclick="switchTab(event, 'poi')">Nearby</button>
+            <button class="tab" onclick="switchTab(event, 'route')">Route</button>
+        </div>
+
+        <div id="search-tab" class="tab-content active">
+            <input type="text" id="searchPlace" placeholder="Search any place worldwide...">
+            <button onclick="searchPlace()">🔍 Search Place</button>
+            <div id="searchResults"></div>
+            <div class="tip">
+                💡 <b>Examples:</b><br>
+                • "Apollo Hospital Chennai"<br>
+                • "McDonald's Times Square"<br>
+                • "Eiffel Tower"<br>
+                • Small villages, streets, etc.
+            </div>
+        </div>
+
+        <div id="poi-tab" class="tab-content">
+            <select id="poiCategory">
+                <option value="hospital">🏥 Hospitals</option>
+                <option value="restaurant">🍽️ Restaurants</option>
+                <option value="cafe">☕ Cafes</option>
+                <option value="park">🌳 Parks</option>
+                <option value="theater">🎭 Theaters</option>
+                <option value="cinema">🎬 Cinemas</option>
+                <option value="hotel">🏨 Hotels</option>
+                <option value="atm">🏧 ATMs</option>
+                <option value="bank">🏦 Banks</option>
+                <option value="pharmacy">💊 Pharmacies</option>
+                <option value="school">🏫 Schools</option>
+                <option value="gas_station">⛽ Gas Stations</option>
+                <option value="supermarket">🛒 Supermarkets</option>
+                <option value="temple">🕌 Places of Worship</option>
+            </select>
+            <button class="secondary" onclick="searchNearbyPOI()">Find Nearby</button>
+            <div id="poiResults"></div>
+            <div class="tip">
+                First, zoom to your area or use current location, then search nearby places
+            </div>
+        </div>
+
+        <div id="route-tab" class="tab-content">
+            <input type="text" id="startPlace" placeholder="Starting point...">
+            <input type="text" id="endPlace" placeholder="Destination...">
+            <button onclick="getRoute()">🗺️ Get Route</button>
+            <div class="tip">
+                Enter any two places to get directions between them
+            </div>
+        </div>
+
+        <div id="info" class="info"></div>
+    </div>
+
+    <div id="map"></div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <script>
+        var map = L.map('map').setView([20.5937, 78.9629], 5);
+
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '© OpenStreetMap contributors',
+            maxZoom: 19
+        }).addTo(map);
+
+        var markers = new L.LayerGroup(); // Use LayerGroup to manage markers
+        markers.addTo(map);
+        var routeLine = null;
+        var currentLocationMarker = null;
+        var userLocation = null;
+        var currentResults = []; // To store search results
+
+        function getCurrentLocation() {
+            if (!navigator.geolocation) {
+                alert('❌ Geolocation is not supported by your browser');
+                return;
+            }
+
+            showInfo('📍 Getting your location...', 'info');
+
+            navigator.geolocation.getCurrentPosition(
+                function(position) {
+                    const lat = position.coords.latitude;
+                    const lon = position.coords.longitude;
+                    userLocation = {lat, lon};
+
+                    if (currentLocationMarker) {
+                        map.removeLayer(currentLocationMarker);
+                    }
+
+                    currentLocationMarker = L.circleMarker([lat, lon], {
+                        radius: 10,
+                        fillColor: '#4285f4',
+                        color: '#ffffff',
+                        weight: 3,
+                        opacity: 1,
+                        fillOpacity: 0.8
+                    }).addTo(map);
+
+                    currentLocationMarker.bindPopup('<b>📍 You are here</b>').openPopup();
+
+                    map.setView([lat, lon], 15);
+
+                    showInfo('✅ Location found!', 'success');
+                },
+                function(error) {
+                    let errorMsg = 'Unable to get location';
+                    switch(error.code) {
+                        case error.PERMISSION_DENIED:
+                            errorMsg = '❌ Please enable location access in your browser settings';
+                            break;
+                        case error.POSITION_UNAVAILABLE:
+                            errorMsg = '❌ Location information unavailable';
+                            break;
+                        case error.TIMEOUT:
+                            errorMsg = '❌ Location request timed out';
+                            break;
+                    }
+                    alert(errorMsg);
+                    hideInfo();
+                },
+                {
+                    enableHighAccuracy: true,
+                    timeout: 10000,
+                    maximumAge: 0
+                }
+            );
+        }
+
+        function switchTab(event, tabName) {
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+
+            document.getElementById(tabName + '-tab').classList.add('active');
+            event.target.classList.add('active');
+        }
+
+        function clearMarkers() {
+            markers.clearLayers();
+            if (routeLine) {
+                map.removeLayer(routeLine);
+                routeLine = null;
+            }
+        }
+
+        function showInfo(message, type = 'info') {
+            const infoEl = document.getElementById('info');
+            infoEl.innerHTML = message;
+            infoEl.style.display = 'block';
+            if (type === 'success') {
+                setTimeout(hideInfo, 3000);
+            }
+        }
+
+        function hideInfo() {
+            document.getElementById('info').style.display = 'none';
+        }
+
+        async function searchPlace() {
+            const address = document.getElementById('searchPlace').value.trim();
+
+            if (!address) {
+                alert('Please enter a location');
+                return;
+            }
+
+            showInfo(`🔍 Searching for "${address}"... Please wait, checking multiple sources...`);
+            markers.clearLayers();
+            currentResults = [];
+
+            try {
+                const response = await fetch('/search_place', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({address})
+                });
+
+                const result = await response.json();
+
+                if (result.success && result.data && result.data.length > 0) {
+                    currentResults = result.data;
+
+                    showInfo(`✅ Found ${currentResults.length} result(s) - Click on markers or list items`);
+
+                    // Add markers
+                    currentResults.forEach((location, index) => {
+                        const icon = getIcon(location);
+
+                        const marker = L.marker([location.lat, location.lon], {
+                            icon: L.divIcon({
+                                html: `<div style="font-size: 24px;">${icon}</div>`,
+                                className: 'custom-icon',
+                                iconSize: [30, 30]
+                            })
+                        });
+
+                        const popupContent = `
+                            <div style="min-width: 250px; max-width: 350px;">
+                                <strong style="font-size: 14px;">${icon} ${location.display_name}</strong><br>
+                                <span style="color: #0066cc; font-size: 12px;">📍 ${location.type}</span><br>
+                                <span style="color: #666; font-size: 11px;">Source: ${location.source || 'OpenStreetMap'}</span><br>
+                                <span style="color: #999; font-size: 10px;">Coordinates: ${location.lat.toFixed(6)}, ${location.lon.toFixed(6)}</span>
+                            </div>
+                        `;
+
+                        marker.bindPopup(popupContent);
+                        marker.addTo(markers);
+
+                        if (index === 0) {
+                            marker.openPopup();
+                        }
+                    });
+
+                    // Zoom to first result
+                    map.setView([currentResults[0].lat, currentResults[0].lon], 16);
+
+                    // Show results list
+                    displayResultsList(currentResults);
+
+                } else {
+                    currentResults = [];
+                    document.getElementById('searchResults').innerHTML = `
+                        <div style="padding: 15px; background: #fff3cd; border: 1px solid #ffc107; border-radius: 4px; color: #856404;">
+                            <div style="font-weight: bold; color: #856404; font-size: 13px;">❌ No results found for "${address}"</div>
+                            <div style="font-size: 11px; color: #856404; margin-top: 10px;">
+                                <b>💡 Search Tips:</b><br>
+                                • Include city/area (e.g., "Apollo Hospital Delhi")<br>
+                                • Try different spellings or languages<br>
+                                • Be more specific (e.g., "Main St Hospital" → "Main Street Hospital New York")<br>
+                                • Use landmark names if available<br>
+                                • Try searching nearby major city or area first
+                            </div>
+                            ${result.search_log ? `
+                                <details style="margin-top: 10px; font-size: 10px;">
+                                    <summary style="cursor: pointer; color: #856404;">Show search log</summary>
+                                    <pre style="margin-top: 5px; color: #666; white-space: pre-wrap;">${result.search_log.join('\n')}</pre>
+                                </details>
+                            ` : ''}
+                        </div>
+                    `;
+                    showInfo('❌ No results found - Try adding more details');
+                }
+            } catch (error) {
+                console.error('Search error:', error);
+                alert('❌ Search failed. Please check your internet connection and try again.');
+                hideInfo();
+            }
+        }
+
+        function getIcon(location) {
+            const amenity = (location.amenity || '').toLowerCase();
+            const category = (location.category || '').toLowerCase();
+            const type = (location.type || '').toLowerCase();
+
+            if (amenity.includes('hospital') || type.includes('hospital')) return '🏥';
+            if (amenity.includes('restaurant') || type.includes('restaurant')) return '🍽️';
+            if (amenity.includes('cafe') || type.includes('cafe')) return '☕';
+            if (amenity.includes('hotel') || type.includes('hotel')) return '🏨';
+            if (amenity.includes('bank') || type.includes('bank')) return '🏦';
+            if (amenity.includes('atm') || type.includes('atm')) return '🏧';
+            if (amenity.includes('pharmacy') || type.includes('pharmacy')) return '💊';
+            if (amenity.includes('school') || type.includes('school')) return '🏫';
+            if (amenity.includes('theatre') || type.includes('theatre') || amenity.includes('cinema') || type.includes('cinema')) return '🎭';
+            if (category.includes('leisure') || type.includes('park')) return '🌳';
+            if (type.includes('city') || type.includes('town') || type.includes('village')) return '🏙️';
+            if (amenity.includes('shop') || type.includes('supermarket')) return '🛒';
+            if (amenity.includes('gas') || type.includes('fuel')) return '⛽';
+            if (type.includes('place_of_worship')) return '🕌';
+            return '📍';
+        }
+
+        function showLocation(index) {
+            if (currentResults.length === 0 || index < 0 || index >= currentResults.length) {
+                return;
+            }
+            const location = currentResults[index];
+            clearMarkers();
+            const {lat, lon, display_name, type} = location;
+
+            let popupContent = `<b>${display_name}</b>`;
+            if (type && type !== 'Location') {
+                popupContent = `<div style="color: #4285f4; font-size: 12px; margin-bottom: 3px;">${getIcon(location)} ${type}</div>` + popupContent;
+            }
+
+            const marker = L.marker([lat, lon]).addTo(markers);
+            marker.bindPopup(popupContent).openPopup();
+            markers.addTo(marker); // Add marker to the LayerGroup
+
+            map.setView([lat, lon], 16);
+        }
+
+        function displayResultsList(results) {
+            const listHtml = results.slice(0, 20).map((loc, index) => {
+                const icon = getIcon(loc);
+                const importance = (loc.importance * 100).toFixed(0);
+                return `
+                    <div onclick="showLocation(${index})" style="
+                        padding: 12px;
+                        border-bottom: 1px solid #e0e0e0;
+                        cursor: pointer;
+                        transition: all 0.2s;
+                        background: ${index === 0 ? '#e3f2fd' : 'white'};
+                    " onmouseover="this.style.background='#f0f8ff'; this.style.borderLeft='3px solid #2196F3'" onmouseout="this.style.background='${index === 0 ? '#e3f2fd' : 'white'}'; this.style.borderLeft='none'">
+                        <div style="font-weight: 500; color: #1976d2; font-size: 13px;">
+                            ${icon} ${loc.display_name.substring(0, 120)}${loc.display_name.length > 120 ? '...' : ''}
+                        </div>
+                        <div style="font-size: 11px; color: #666; margin-top: 5px; display: flex; gap: 10px; flex-wrap: wrap;">
+                            <span>📍 ${loc.type}</span>
+                            ${loc.source ? `<span style="color: #999;">• ${loc.source}</span>` : ''}
+                            ${loc.importance ? `<span style="color: #4caf50;">• Match: ${importance}%</span>` : ''}
+                        </div>
+                        ${index === 0 ? '<div style="font-size: 10px; color: #1976d2; margin-top: 4px;">⭐ Best match</div>' : ''}
+                    </div>
+                `;
+            }).join('');
+
+            const header = `
+                <div style="padding: 10px; background: #1976d2; color: white; font-weight: 500; font-size: 13px;">
+                    Found ${results.length} location(s) - Showing top ${Math.min(20, results.length)}
+                </div>
+            `;
+
+            document.getElementById('searchResults').innerHTML = header + listHtml;
+        }
+
+
+        async function searchNearbyPOI() {
+            const category = document.getElementById('poiCategory').value;
+            const center = map.getCenter();
+
+            showInfo('🔍 Finding nearby places...');
+
+            const response = await fetch('/search_poi', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    category: category,
+                    lat: center.lat,
+                    lon: center.lng,
+                    radius: 5000
+                })
+            });
+
+            const result = await response.json();
+
+            if (result.success && result.data.length > 0) {
+                clearMarkers();
+                const resultsDiv = document.getElementById('poiResults');
+                resultsDiv.innerHTML = `<div class="result-header">✅ Found ${result.data.length}:</div>`;
+
+                result.data.forEach((poi, index) => {
+                    const marker = L.marker([poi.lat, poi.lon]).addTo(markers);
+                    marker.bindPopup(`<b>${poi.name}</b><br>${poi.type}`);
+                    markers.addTo(marker);
+
+                    const resultItem = document.createElement('div');
+                    resultItem.className = 'result-item';
+                    resultItem.innerHTML = `<b>${index + 1}.</b> ${poi.name}`;
+                    resultItem.onclick = () => {
+                        map.setView([poi.lat, poi.lon], 17);
+                        marker.openPopup();
+                    };
+                    resultsDiv.appendChild(resultItem);
+                });
+
+                showInfo(`✅ Found ${result.data.length} ${category}(s)`, 'success');
+            } else {
+                alert('❌ No places found. Try zooming to a different area or use your current location first.');
+                hideInfo();
+            }
+        }
+
+        async function getRoute() {
+            const start = document.getElementById('startPlace').value.trim();
+            const end = document.getElementById('endPlace').value.trim();
+
+            if (!start || !end) {
+                alert('⚠️ Please enter both starting point and destination');
+                return;
+            }
+
+            showInfo('🗺️ Calculating route...');
+
+            const response = await fetch('/get_route', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({start: start, end: end})
+            });
+
+            const result = await response.json();
+
+            if (result.success) {
+                clearMarkers();
+                const {start, end, route, distance_km, duration_min} = result.data;
+
+                const startMarker = L.marker([start.lat, start.lon], {
+                    icon: L.icon({
+                        iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-green.png',
+                        shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png',
+                        iconSize: [25, 41],
+                        iconAnchor: [12, 41],
+                        popupAnchor: [1, -34],
+                        shadowSize: [41, 41]
+                    })
+                }).addTo(markers);
+                startMarker.bindPopup(`<b>🟢 Start:</b> ${start.display_name}`);
+                markers.addTo(startMarker);
+
+                const endMarker = L.marker([end.lat, end.lon]).addTo(markers);
+                endMarker.bindPopup(`<b>🔴 Destination:</b> ${end.display_name}`);
+                markers.addTo(endMarker);
+
+                const routeCoords = route.map(coord => [coord[1], coord[0]]);
+                routeLine = L.polyline(routeCoords, {
+                    color: '#4285f4',
+                    weight: 5,
+                    opacity: 0.7
+                }).addTo(map);
+
+                map.fitBounds(routeLine.getBounds(), {padding: [50, 50]});
+
+                showInfo(`✅ Route: ${distance_km} km, ~${duration_min} min`);
+            } else {
+                alert('❌ Could not calculate route. Please check your locations.');
+                hideInfo();
+            }
+        }
+
+        document.getElementById('searchPlace').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') searchPlace();
+        });
+
+        document.getElementById('endPlace').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') getRoute();
+        });
+    </script>
+</body>
+</html>
